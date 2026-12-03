@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 import joblib
@@ -32,10 +33,24 @@ RISK_METADATA = {
     },
 }
 
+rf_model = joblib.load(MODEL_PATH)
+scaler = joblib.load(SCALER_PATH)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        init_db()
+    except Exception as exc:
+        print(f"Database startup warning: {exc}")
+    yield
+
+
 app = FastAPI(
     title="Nigeria Drought Early-Warning API",
     description="Random Forest drought risk classification powered by live Open-Meteo climate data.",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -45,10 +60,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-rf_model = joblib.load(MODEL_PATH)
-scaler = joblib.load(SCALER_PATH)
-init_db()
 
 
 class ManualClimateInput(BaseModel):
@@ -76,6 +87,7 @@ def run_inference(precipitation: float, temperature: float, ndvi: float, soil_mo
         "advisory": meta["advisory"],
     }
 
+
 @app.get("/")
 def read_root():
     return {
@@ -84,6 +96,7 @@ def read_root():
         "docs_url": "/docs",
         "health_url": "/health",
     }
+
 
 @app.get("/health")
 def health_check():
